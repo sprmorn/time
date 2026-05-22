@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>课堂讨论倒计时</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: 'Microsoft YaHei', 'PingFang SC', sans-serif;
+    background: #1a1a2e;
+    color: #eee;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    user-select: none;
+    overflow: hidden;
+  }
+  .container {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 24px;
+    padding: 40px;
+    width: 100%;
+    max-width: 800px;
+  }
+  h1 { font-size: 28px; font-weight: 600; letter-spacing: 4px; color: #aaa; }
+  .progress-wrapper {
+    width: 100%; height: 8px; background: #333;
+    border-radius: 4px; overflow: hidden;
+  }
+  .progress-bar {
+    height: 100%; width: 100%; border-radius: 4px;
+    transition: width 0.5s linear, background-color 0.5s ease;
+    background-color: #4ade80;
+  }
+  .timer-display {
+    font-size: 140px; font-weight: 700; letter-spacing: 8px;
+    font-variant-numeric: tabular-nums; line-height: 1;
+    transition: color 0.5s ease; color: #4ade80;
+    min-height: 160px; display: flex; align-items: center; justify-content: center;
+  }
+  .timer-display.warning { color: #fb923c; }
+  .timer-display.danger { color: #ef4444; }
+  @keyframes blink { 0%, 100% { opacity: 1; } 50% { opacity: 0.3; } }
+  .timer-display.blink { animation: blink 0.8s ease-in-out infinite; }
+  .controls { display: flex; gap: 16px; align-items: center; }
+  button {
+    font-family: inherit; border: none; cursor: pointer;
+    border-radius: 8px; transition: all 0.2s ease;
+  }
+  button:active { transform: scale(0.95); }
+  .btn-primary { background: #3b82f6; color: #fff; font-size: 20px; padding: 14px 48px; font-weight: 600; }
+  .btn-primary:hover { background: #2563eb; }
+  .btn-secondary { background: #444; color: #ccc; font-size: 18px; padding: 12px 32px; }
+  .btn-secondary:hover { background: #555; }
+  .presets { display: flex; gap: 12px; flex-wrap: wrap; justify-content: center; }
+  .btn-preset {
+    background: #2a2a4a; color: #aaa; font-size: 16px;
+    padding: 10px 24px; border: 1px solid #444;
+  }
+  .btn-preset:hover { background: #3a3a5a; color: #fff; border-color: #666; }
+  .btn-preset.active { background: #3b82f6; color: #fff; border-color: #3b82f6; }
+  .custom-time { display: flex; align-items: center; gap: 8px; font-size: 16px; color: #888; }
+  .custom-time input {
+    width: 60px; text-align: center; font-size: 18px; padding: 8px;
+    border-radius: 6px; border: 1px solid #555; background: #2a2a4a;
+    color: #eee; font-family: inherit; outline: none;
+  }
+  .custom-time input:focus { border-color: #3b82f6; }
+  .custom-time span { color: #666; font-size: 20px; }
+  .btn-set { background: #444; color: #ccc; font-size: 14px; padding: 8px 16px; }
+  .btn-set:hover { background: #555; }
+  .btn-fullscreen {
+    background: transparent; color: #666; font-size: 14px;
+    padding: 8px 16px; border: 1px solid #444;
+  }
+  .btn-fullscreen:hover { color: #aaa; border-color: #666; }
+  .shortcuts {
+    color: #555; font-size: 13px; text-align: center; line-height: 1.8; margin-top: 8px;
+  }
+  .shortcuts kbd {
+    background: #333; border: 1px solid #555; border-radius: 3px;
+    padding: 1px 6px; font-family: inherit; font-size: 12px;
+  }
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>课堂讨论倒计时</h1>
+  <div class="progress-wrapper"><div class="progress-bar" id="progressBar"></div></div>
+  <div class="timer-display" id="timerDisplay">05:00</div>
+  <div class="controls">
+    <button class="btn-primary" id="btnStartPause">开始</button>
+    <button class="btn-secondary" id="btnReset">重置</button>
+  </div>
+  <div class="presets">
+    <button class="btn-preset" data-time="180">3 分钟</button>
+    <button class="btn-preset active" data-time="300">5 分钟</button>
+    <button class="btn-preset" data-time="600">10 分钟</button>
+    <button class="btn-preset" data-time="900">15 分钟</button>
+  </div>
+  <div class="custom-time">
+    <input type="number" id="inputMin" min="0" max="999" value="0" placeholder="分">
+    <span>:</span>
+    <input type="number" id="inputSec" min="0" max="59" value="0" placeholder="秒">
+    <button class="btn-set" id="btnSet">设定</button>
+  </div>
+  <button class="btn-fullscreen" id="btnFullscreen">全屏显示</button>
+  <div class="shortcuts">
+    <kbd>空格</kbd> 开始/暂停 &nbsp;
+    <kbd>R</kbd> 重置 &nbsp;
+    <kbd>F</kbd> 全屏 &nbsp;
+    <kbd>1</kbd><kbd>2</kbd><kbd>3</kbd><kbd>4</kbd> 切换预设
+  </div>
+</div>
+<script>
+const timerDisplay = document.getElementById('timerDisplay');
+const progressBar = document.getElementById('progressBar');
+const btnStartPause = document.getElementById('btnStartPause');
+const btnReset = document.getElementById('btnReset');
+const btnFullscreen = document.getElementById('btnFullscreen');
+const btnSet = document.getElementById('btnSet');
+const inputMin = document.getElementById('inputMin');
+const inputSec = document.getElementById('inputSec');
+const presetBtns = document.querySelectorAll('.btn-preset');
+let totalSeconds = 300, remaining = 300, running = false, interval = null, audioCtx = null;
+
+function formatTime(s) {
+  return String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
+}
+function updateUI() {
+  timerDisplay.textContent = formatTime(remaining);
+  progressBar.style.width = (totalSeconds > 0 ? (remaining / totalSeconds) * 100 : 0) + '%';
+  timerDisplay.classList.remove('warning', 'danger', 'blink');
+  progressBar.style.backgroundColor = '#4ade80';
+  if (totalSeconds > 0) {
+    if (remaining <= totalSeconds * 0.2) { timerDisplay.classList.add('danger', 'blink'); progressBar.style.backgroundColor = '#ef4444'; }
+    else if (remaining <= totalSeconds * 0.5) { timerDisplay.classList.add('warning'); progressBar.style.backgroundColor = '#fb923c'; }
+  }
+  if (remaining === 0 && !running) { timerDisplay.classList.remove('blink'); timerDisplay.classList.add('danger'); }
+}
+function playBeep() {
+  try {
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    [0, 200, 400].forEach(delay => {
+      const osc = audioCtx.createOscillator(), gain = audioCtx.createGain();
+      osc.connect(gain); gain.connect(audioCtx.destination);
+      osc.frequency.value = 880; osc.type = 'sine';
+      gain.gain.setValueAtTime(0.5, audioCtx.currentTime + delay / 1000);
+      gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + delay / 1000 + 0.3);
+      osc.start(audioCtx.currentTime + delay / 1000);
+      osc.stop(audioCtx.currentTime + delay / 1000 + 0.3);
+    });
+  } catch (e) {}
+}
+function tick() {
+  if (remaining > 0) { remaining--; updateUI(); if (remaining === 0) { stop(); playBeep(); } }
+}
+function start() { if (remaining <= 0) return; running = true; btnStartPause.textContent = '暂停'; interval = setInterval(tick, 1000); }
+function stop() { running = false; btnStartPause.textContent = '开始'; clearInterval(interval); interval = null; }
+function reset() { stop(); remaining = totalSeconds; updateUI(); }
+function setPreset(sec) {
+  totalSeconds = sec;
+  presetBtns.forEach(b => b.classList.toggle('active', parseInt(b.dataset.time) === sec));
+  reset();
+}
+btnStartPause.addEventListener('click', () => running ? stop() : start());
+btnReset.addEventListener('click', reset);
+btnFullscreen.addEventListener('click', () => {
+  if (!document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => {});
+  else document.exitFullscreen();
+});
+presetBtns.forEach(btn => btn.addEventListener('click', () => setPreset(parseInt(btn.dataset.time))));
+btnSet.addEventListener('click', () => {
+  const t = (parseInt(inputMin.value) || 0) * 60 + (parseInt(inputSec.value) || 0);
+  if (t > 0) { presetBtns.forEach(b => b.classList.remove('active')); totalSeconds = t; reset(); }
+});
+document.addEventListener('keydown', (e) => {
+  if (e.target.tagName === 'INPUT') return;
+  switch (e.code) {
+    case 'Space': e.preventDefault(); running ? stop() : start(); break;
+    case 'KeyR': reset(); break;
+    case 'KeyF': btnFullscreen.click(); break;
+    case 'Digit1': setPreset(180); break;
+    case 'Digit2': setPreset(300); break;
+    case 'Digit3': setPreset(600); break;
+    case 'Digit4': setPreset(900); break;
+  }
+});
+updateUI();
+</script>
+</body>
+</html>
